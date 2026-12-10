@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { requireMain } from './fixtures/test-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const { linuxSteamRoots, linuxSteamLibraries, linuxGameFolders, findClientLogs, gameFolders, knownLinuxLibraries } = require('../main/src/host-files/poe-paths.cjs');
@@ -131,6 +132,32 @@ await test('the libraries of the last scan are there for the synchronous filter 
   } finally {
     process.env.HOME = home;
     fs.rmSync(t.tmp, { recursive: true, force: true });
+  }
+});
+
+await test('update on Linux: check still works, install downloads nothing and points to the Releases page', async () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const fetchBefore = globalThis.fetch;
+  const fetched = [];
+  try {
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    const electron = { app: { getVersion: () => '0.8.3', isPackaged: true, getPath: () => os.tmpdir(), quit: () => undefined } };
+    const { Updater } = requireMain('app/updater.cjs', { electron, real: ['app/lang.cjs'] });
+    const assets = [{ name: 'Guia-0.9.0-instalador.exe', browser_download_url: 'https://github.com/x/a.exe', size: 1 }];
+    globalThis.fetch = async (url) => {
+      fetched.push(String(url));
+      return { status: 200, ok: true, json: async () => ({ tag_name: '0.9.0', html_url: 'https://github.com/x', body: '', assets }) };
+    };
+    delete process.env.GDE_FAKE_VERSION;
+    const up = new Updater(() => undefined);
+    assert.equal((await up.check()).state, 'available');
+    await up.install();
+    assert.equal(up.status.state, 'error');
+    assert.match(up.status.error, /github\.com\/zahduk\/guia-do-exilado\/releases/);
+    assert.equal(fetched.length, 1);
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    globalThis.fetch = fetchBefore;
   }
 });
 
