@@ -89,13 +89,20 @@ function sameWindow(h1, h2) {
 }
 
 // Hyprland ignores activation requests unless misc:focus_on_activate is on: then hyprctl does it.
+// Hyprland 0.57 with a Lua config only takes Lua dispatchers; older ones only the classic syntax.
 const ACTIVATE_CHECK_MS = 120;
+function hyprFocus(pid) {
+  const opts = { timeout: 2000 };
+  execFile('hyprctl', ['dispatch', 'focuswindow', `pid:${pid}`], opts, (err) => {
+    if (err) execFile('hyprctl', ['dispatch', `hl.dsp.focus({ window = "pid:${pid}" })`], opts, () => {});
+  });
+}
 function activate(win) {
   if (!win || !x11.call('activate', win)) return false;
   const pid = x11.call('windowPid', win);
   if (process.env.HYPRLAND_INSTANCE_SIGNATURE && pid) {
     setTimeout(() => {
-      if (x11.call('activeWindow') !== win) execFile('hyprctl', ['dispatch', 'focuswindow', `pid:${pid}`], { timeout: 2000 }, () => {});
+      if (x11.call('activeWindow') !== win) hyprFocus(pid);
     }, ACTIVATE_CHECK_MS);
   }
   return true;
