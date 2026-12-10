@@ -7,7 +7,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { linuxSteamRoots, linuxSteamLibraries, linuxGameFolders, findClientLogs } = require('../main/src/host-files/poe-paths.cjs');
+const { linuxSteamRoots, linuxSteamLibraries, linuxGameFolders, findClientLogs, gameFolders, knownLinuxLibraries } = require('../main/src/host-files/poe-paths.cjs');
+const { linuxCandidates, findGameDir, gameDirCandidates } = require('../main/src/lootfilter/filter-paths.cjs');
 
 let checked = 0;
 let errors = 0;
@@ -85,6 +86,50 @@ await test('game folders: Path of Exile 2 inside each library, and the log is fo
     const found = await findClientLogs(folders);
     assert.deepEqual(found.map((f) => f.file), [log]);
   } finally {
+    fs.rmSync(t.tmp, { recursive: true, force: true });
+  }
+});
+
+const PFX_USER = path.join('steamapps', 'compatdata', '2694490', 'pfx', 'drive_c', 'users', 'steamuser');
+const MY_GAMES = path.join('My Games', 'Path of Exile 2');
+
+await test('filter folder candidates: Documents and My Documents of the PoE2 prefix in each library', () => {
+  const out = linuxCandidates(['/a', '/b']);
+  assert.deepEqual(out, [
+    path.join('/a', PFX_USER, 'Documents', MY_GAMES),
+    path.join('/a', PFX_USER, 'My Documents', MY_GAMES),
+    path.join('/b', PFX_USER, 'Documents', MY_GAMES),
+    path.join('/b', PFX_USER, 'My Documents', MY_GAMES),
+  ]);
+  assert.deepEqual(linuxCandidates([]), []);
+});
+
+await test('filter folder: the Proton prefix that has OnlineFilters wins over an empty one and the native Documents', async () => {
+  const t = fakeSteam();
+  try {
+    const empty = path.join(t.steam, PFX_USER, 'Documents', MY_GAMES);
+    const real = path.join(t.libA, PFX_USER, 'My Documents', MY_GAMES);
+    mkdir(empty);
+    mkdir(real, 'OnlineFilters');
+    const docs = path.join(t.home, 'Documents');
+    const candidates = [...gameDirCandidates(docs, {}), ...linuxCandidates(await linuxSteamLibraries(t.home))];
+    assert.equal(findGameDir(candidates), real);
+  } finally {
+    fs.rmSync(t.tmp, { recursive: true, force: true });
+  }
+});
+
+await test('the libraries of the last scan are there for the synchronous filter lookup', async () => {
+  const t = fakeSteam();
+  const home = process.env.HOME;
+  try {
+    process.env.HOME = t.home;
+    if (process.platform === 'linux') {
+      await gameFolders();
+      assert.deepEqual([...knownLinuxLibraries()].sort(), [t.steam, t.libA, t.libB, t.gone].sort());
+    }
+  } finally {
+    process.env.HOME = home;
     fs.rmSync(t.tmp, { recursive: true, force: true });
   }
 });

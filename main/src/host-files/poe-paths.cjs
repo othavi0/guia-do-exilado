@@ -161,4 +161,13 @@ async function findClientLogs(folders) {
   return rankClientLogs(found);
 }
 
-module.exports = { findClientLogs, rankClientLogs, gameFolders, linuxSteamRoots, linuxSteamLibraries, linuxGameFolders };
+/**
+ * Steam libraries behind the last Linux scan, for callers that cannot wait for one; starts a rescan when stale.
+ * Each Linux folder is <library>/steamapps/common/Path of Exile 2.
+ */
+function knownLinuxLibraries() {
+  void gameFolders();
+  return foldersCache.list.map((folder) => path.resolve(folder, '..', '..', '..'));
+}
+
+module.exports = { findClientLogs, rankClientLogs, gameFolders, linuxSteamRoots, linuxSteamLibraries, linuxGameFolders, knownLinuxLibraries };
