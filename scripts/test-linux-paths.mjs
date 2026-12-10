@@ -1,0 +1,93 @@
+// Usage: npm run test:linux
+// Linux lookup of the game, its log and the loot filter folder, on a fake Steam tree in a temp folder.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { linuxSteamRoots, linuxSteamLibraries, linuxGameFolders, findClientLogs } = require('../main/src/host-files/poe-paths.cjs');
+
+let checked = 0;
+let errors = 0;
+const test = async (name, fn) => {
+  checked++;
+  try {
+    await fn();
+  } catch (err) {
+    errors++;
+    console.error(`FALHOU: ${name}\n  ${err.message}`);
+  }
+};
+
+const GAME = path.join('steamapps', 'common', 'Path of Exile 2');
+const mkdir = (...parts) => fs.mkdirSync(path.join(...parts), { recursive: true });
+
+// home/.local/share/Steam is the real client; ~/.steam/steam and ~/.steam/root point to it, and its
+// libraryfolders.vdf lists itself plus two more libraries (one on another disk, one that is gone).
+function fakeSteam() {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gde-linux-')));
+  const home = path.join(tmp, 'home');
+  const steam = path.join(home, '.local', 'share', 'Steam');
+  const libA = path.join(tmp, 'disk-a', 'SteamLibrary');
+  const libB = path.join(tmp, 'disk-b', 'SteamLibrary');
+  const gone = path.join(tmp, 'unplugged', 'SteamLibrary');
+  mkdir(steam, 'steamapps');
+  mkdir(libA, GAME, 'logs');
+  mkdir(libB, 'steamapps');
+  mkdir(home, '.steam');
+  fs.symlinkSync(steam, path.join(home, '.steam', 'steam'));
+  fs.symlinkSync(steam, path.join(home, '.steam', 'root'));
+  const vdf = ['"libraryfolders"', '{', ...[steam, libA, libB, gone].map((p, i) => `\t"${i}"\n\t{\n\t\t"path"\t\t"${p}"\n\t}`), '}'].join('\n');
+  fs.writeFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), vdf);
+  return { tmp, home, steam, libA, libB, gone };
+}
+
+await test('Steam roots cover native, Flatpak and Snap installs under the given home', () => {
+  const roots = linuxSteamRoots('/home/u');
+  assert.ok(roots.includes('/home/u/.local/share/Steam'));
+  assert.ok(roots.includes('/home/u/.steam/steam'));
+  assert.ok(roots.includes('/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam'));
+  assert.ok(roots.includes('/home/u/snap/steam/common/.local/share/Steam'));
+  assert.ok(roots.every((r) => r.startsWith('/home/u/')));
+});
+
+await test('libraries: the client, every vdf path, once each even through symlinks', async () => {
+  const t = fakeSteam();
+  try {
+    const libs = await linuxSteamLibraries(t.home);
+    assert.deepEqual([...libs].sort(), [t.steam, t.libA, t.libB, t.gone].sort());
+  } finally {
+    fs.rmSync(t.tmp, { recursive: true, force: true });
+  }
+});
+
+await test('a home without Steam has no libraries and no game folders', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-linux-'));
+  try {
+    assert.deepEqual(await linuxSteamLibraries(tmp), []);
+    assert.deepEqual(await linuxGameFolders(tmp), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await test('game folders: Path of Exile 2 inside each library, and the log is found in the one that has it', async () => {
+  const t = fakeSteam();
+  try {
+    const folders = await linuxGameFolders(t.home);
+    assert.equal(folders.length, 4);
+    assert.equal(new Set(folders).size, 4);
+    assert.ok(folders.includes(path.join(t.libA, GAME)));
+    const log = path.join(t.libA, GAME, 'logs', 'Client.txt');
+    fs.writeFileSync(log, 'x');
+    const found = await findClientLogs(folders);
+    assert.deepEqual(found.map((f) => f.file), [log]);
+  } finally {
+    fs.rmSync(t.tmp, { recursive: true, force: true });
+  }
+});
+
+console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `linux: ${checked} testes OK`);
+process.exit(errors ? 1 : 0);
