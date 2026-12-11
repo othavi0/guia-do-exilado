@@ -66,7 +66,7 @@ Requisitos: Node.js 22+.
     npm install
     npm run dev     # app com recarga
     npm run dist    # gera instalador e portátil em release/
-    npm run dist:linux  # gera o AppImage em release/ (no Linux)
+    npm run dist:linux  # gera o AppImage e o .tar.gz em release/ (no Linux)
 
 ## Licença
 

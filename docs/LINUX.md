@@ -14,7 +14,7 @@ Baixe o AppImage e rode:
     chmod +x "Guia do Exilado-<versão>-linux-x86_64.AppImage"
     "./Guia do Exilado-<versão>-linux-x86_64.AppImage"
 
-Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição ou rode com `--appimage-extract-and-run`.
+Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição, rode com `--appimage-extract-and-run` ou baixe o `.tar.gz`, que é só extrair e rodar o `guia-do-exilado` de dentro da pasta.
 
 ## Como funciona
 
@@ -37,7 +37,7 @@ Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested o
 
 - Keep the game windowed or in "Windowed Fullscreen", the two modes tested. Exclusive fullscreen was not tested.
 - Change the omnikey if your keyboard has no CapsLock, in Settings, under Hotkeys.
-- Run the AppImage. If it fails with `libfuse.so.2`, install FUSE 2 or add `--appimage-extract-and-run`.
+- Run the AppImage. If it fails with `libfuse.so.2`, install FUSE 2, add `--appimage-extract-and-run`, or use the `.tar.gz` (extract it and run `guia-do-exilado` from the folder).
 - The Guide opens under X11 (XWayland), like the game, even in a Wayland session.
 - A key sent to the game goes out when you let go of the hotkey.
 - In fullscreen the game holds the mouse. While the mouse is over one of the Guide's windows, that window takes the keyboard and the game lets go of the mouse. Keys reach the game again once the mouse leaves it.
