@@ -1,0 +1,42 @@
+# Linux
+
+O Guia do Exilado roda no Linux com o Path of Exile 2 pela Steam (Proton). Testado em Arch (Omarchy) com Hyprland.
+
+## Antes de jogar
+
+- Use "Tela cheia em janela" no jogo, nas opções gráficas, em Modo de janela. Em tela cheia exclusiva as janelas do Guia aparecem, mas não recebem clique.
+- Troque a omnikey se o seu teclado não tem CapsLock ou se o sistema usa essa tecla para outra coisa. Nas Configurações, em Atalhos, escolha outra tecla, por exemplo F4.
+
+## Rodar
+
+Baixe o AppImage e rode:
+
+    chmod +x "Guia do Exilado-<versão>-linux-x86_64.AppImage"
+    "./Guia do Exilado-<versão>-linux-x86_64.AppImage"
+
+Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição ou rode com `--appimage-extract-and-run`.
+
+## Como funciona
+
+- O jogo pelo Proton é um programa X11, e o Guia também abre em X11 (XWayland), mesmo em sessão Wayland. É assim que ele posiciona as janelas, registra os atalhos e manda as teclas.
+- A pasta do jogo e o `Client.txt` são achados nas bibliotecas da Steam (nativa, Flatpak e Snap). O filtro de itens é achado dentro do prefixo do Proton.
+- Uma tecla enviada ao jogo sai quando você solta a tecla do atalho. No X11 o teclado fica reservado ao atalho enquanto a tecla está apertada.
+
+## Ainda não funciona
+
+- Comparar item e Upgrader com o Path of Building 2.
+- Prévia dos sons do filtro que vêm do jogo.
+- Atualização automática. O Guia avisa da versão nova e a página de Releases tem o AppImage.
+
+---
+
+# Linux (English)
+
+Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested on Arch (Omarchy) with Hyprland.
+
+- Set the game to "Windowed Fullscreen". In exclusive fullscreen the Guide's windows show up but take no clicks.
+- Change the omnikey if your keyboard has no CapsLock, in Settings, under Hotkeys.
+- Run the AppImage. If it fails with `libfuse.so.2`, install FUSE 2 or add `--appimage-extract-and-run`.
+- The Guide opens under X11 (XWayland), like the game, even in a Wayland session.
+- A key sent to the game goes out when you let go of the hotkey.
+- Not working yet: Path of Building 2 features, the game's own filter sound preview, and automatic updates.
