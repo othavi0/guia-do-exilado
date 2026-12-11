@@ -413,7 +413,7 @@ function vkOf(token) {
   if (f && Number(f[1]) >= 1 && Number(f[1]) <= 24) return 0x70 + Number(f[1]) - 1;
   const num = /^num([0-9])$/.exec(low);
   if (num) return 0x60 + Number(num[1]);
-  const map = { space: 0x20, tab: 0x09, enter: 0x0d, return: 0x0d, backspace: 0x08, delete: 0x2e, insert: 0x2d, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, up: 0x26, down: 0x28, left: 0x25, right: 0x27, capslock: 0x14 };
+  const map = { escape: 0x1b, esc: 0x1b, space: 0x20, tab: 0x09, enter: 0x0d, return: 0x0d, backspace: 0x08, delete: 0x2e, insert: 0x2d, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, up: 0x26, down: 0x28, left: 0x25, right: 0x27, capslock: 0x14 };
   const extra = { '=': 0xbb, plus: 0xbb, '-': 0xbd, minus: 0xbd, numadd: 0x6b, numsub: 0x6d };
   return map[low] || extra[low] || 0;
 }
@@ -520,11 +520,19 @@ function copyDeadline(pending, accelerator, now = Date.now()) {
 }
 
 // Forwards ONE key the player pressed (ESC tap); creates no new game action.
+// Esc is passed on by dropping its own shortcut and tapping the key again. Electron drops the grab on its X
+// connection and the tap goes out on ours: sent at once, it gets there first and the shortcut catches its own key.
+const UNGRAB_SETTLE_MS = 20;
 function sendKeyTap(vk) {
   if (!canSendKeys()) return false;
+  const own = vk === grabbedVk;
   whenHotkeyReleased(() => {
-    kb(vk, 0);
-    kb(vk, KEYUP);
+    const tap = () => {
+      kb(vk, 0);
+      kb(vk, KEYUP);
+    };
+    if (own) setTimeout(tap, UNGRAB_SETTLE_MS);
+    else tap();
   });
   return true;
 }
