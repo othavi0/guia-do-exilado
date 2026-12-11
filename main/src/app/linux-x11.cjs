@@ -26,6 +26,8 @@ function load() {
       XKeysymToKeycode: lib.func('uint8_t XKeysymToKeycode(void*, unsigned long)'),
       XGetGeometry: lib.func('int XGetGeometry(void*, unsigned long, _Out_ unsigned long*, _Out_ int*, _Out_ int*, _Out_ unsigned int*, _Out_ unsigned int*, _Out_ unsigned int*, _Out_ unsigned int*)'),
       XTranslateCoordinates: lib.func('int XTranslateCoordinates(void*, unsigned long, unsigned long, int, int, _Out_ int*, _Out_ int*, _Out_ unsigned long*)'),
+      XGetInputFocus: lib.func('int XGetInputFocus(void*, _Out_ unsigned long*, _Out_ int*)'),
+      XSetInputFocus: lib.func('int XSetInputFocus(void*, unsigned long, int, unsigned long)'),
       XSendEvent: lib.func('int XSendEvent(void*, unsigned long, int, long, void*)'),
       XFlush: lib.func('int XFlush(void*)'),
       XSync: lib.func('int XSync(void*, int)'),
@@ -180,6 +182,19 @@ const api = {
     const ok = a.f.XSendEvent(a.d, a.root, 0, ACTIVATE_MASK, ev) !== 0;
     a.f.XFlush(a.d);
     return ok;
+  },
+  inputFocus(a) {
+    const win = [0];
+    const revert = [0];
+    a.f.XGetInputFocus(a.d, win, revert);
+    return Number(win[0]) || 0;
+  },
+  // Straight to the X server: the compositor is not asked, so it neither refuses nor moves the cursor.
+  setInputFocus(a, win) {
+    if (!win) return false;
+    a.f.XSetInputFocus(a.d, win, 2, 0); // RevertToParent, CurrentTime
+    a.f.XFlush(a.d);
+    return true;
   },
   repeatDelayMs(a) {
     const delay = [0];

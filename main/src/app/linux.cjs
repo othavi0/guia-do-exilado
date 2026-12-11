@@ -85,7 +85,8 @@ function ownOverlay(xid) {
   if (!xid || !e?.BrowserWindow) return null;
   const shared = require('./shared.cjs');
   for (const w of e.BrowserWindow.getAllWindows()) {
-    if (w.isDestroyed() || w === shared.mainWin || !w.isAlwaysOnTop()) continue;
+    // Every overlay is created with resizable: false; the app's normal windows are not.
+    if (w.isDestroyed() || w === shared.mainWin || w.isResizable()) continue;
     if (xidOf(w.getNativeWindowHandle()) === xid) return w;
   }
   return null;
@@ -139,20 +140,63 @@ function restoreForeground(win) {
   return activate(win);
 }
 
-// An overlay that only shows information hands the keyboard back to the game right after it appears.
+// In fullscreen the game confines the cursor with an X11 pointer grab, and holds it for as long as it has the X
+// input focus: no other X11 window gets a mouse event, and the compositor stops moving the focus with the mouse.
+// An overlay showed over the game and could not be clicked. So while the mouse is over an overlay, the overlay
+// takes the X input focus from the game, which lets go of the cursor. That only works on a window that was
+// focusable as it appeared, hence focusable: true on Linux in every overlay.
 const SHOW_SETTLE_MS = [40, 160];
+const HOVER_MS = 120;
 function keepGameFocused() {
   const e = electronApi();
   if (!e?.app) return;
   e.app.on('browser-window-created', (_ev, win) => {
-    win.on('show', () => {
-      for (const ms of SHOW_SETTLE_MS) {
-        setTimeout(() => {
-          if (win.isDestroyed() || win.isFocusable()) return;
-          if (ownOverlay(x11.call('activeWindow') || 0) === win) activate(findGameWindow());
-        }, ms);
-      }
+    let clickThrough = false;
+    let hover = null;
+    const stop = () => {
+      clearInterval(hover);
+      hover = null;
+    };
+    const setIgnore = win.setIgnoreMouseEvents.bind(win);
+    win.setIgnoreMouseEvents = (ignore, opts) => {
+      clickThrough = !!ignore;
+      setIgnore(ignore, opts);
+    };
+    // Once the window's own setup has run: taking focusable back would only apply the next time it appears.
+    setImmediate(() => {
+      if (win.isDestroyed() || win.isResizable()) return;
+      const setFocusable = win.setFocusable.bind(win);
+      win.setFocusable = (on) => on && setFocusable(true);
     });
+    win.on('show', () => {
+      if (win.isResizable()) return;
+      const xid = xidOf(win.getNativeWindowHandle());
+      // Read before the compositor reacts to the new window: with the player elsewhere, the game stays where it is.
+      const before = x11.call('activeWindow') || 0;
+      if (before === findGameWindow() || ownOverlay(before)) {
+        // The compositor gives the keyboard to every window that appears: the overlay hands it back.
+        for (const ms of SHOW_SETTLE_MS) {
+          setTimeout(() => {
+            if (!win.isDestroyed() && x11.call('activeWindow') === xid) activate(findGameWindow());
+          }, ms);
+        }
+      }
+      stop();
+      hover = setInterval(() => {
+        if (win.isDestroyed() || !win.isVisible()) return stop();
+        const game = findGameWindow();
+        const focus = x11.call('inputFocus') || 0;
+        if (!game || (focus !== game && focus !== xid)) return;
+        const p = e.screen.getCursorScreenPoint();
+        const b = win.getBounds();
+        const over = !clickThrough && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height;
+        if (over && focus === game) x11.call('setInputFocus', xid);
+        // Where the compositor does not follow the mouse, it still has the game in front: the keyboard goes back.
+        else if (!over && focus === xid && x11.call('activeWindow') === game) x11.call('setInputFocus', game);
+      }, HOVER_MS);
+    });
+    win.on('hide', stop);
+    win.on('closed', stop);
   });
 }
 keepGameFocused();
