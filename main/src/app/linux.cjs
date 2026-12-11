@@ -69,10 +69,37 @@ function runningGameFolder() {
   }
 }
 
+function electronApi() {
+  try {
+    const e = require('electron');
+    return e && typeof e === 'object' ? e : null;
+  } catch {
+    return null;
+  }
+}
+
+// The compositor gives the keyboard to an overlay as it appears or as the mouse moves over it (Windows never
+// does, the overlays are not focusable there). An overlay of ours in front still counts as the game in front.
+function ownOverlay(xid) {
+  const e = electronApi();
+  if (!xid || !e?.BrowserWindow) return null;
+  const shared = require('./shared.cjs');
+  for (const w of e.BrowserWindow.getAllWindows()) {
+    if (w.isDestroyed() || w === shared.mainWin || !w.isAlwaysOnTop()) continue;
+    if (xidOf(w.getNativeWindowHandle()) === xid) return w;
+  }
+  return null;
+}
+
+function activeOrGame() {
+  const win = x11.call('activeWindow') || 0;
+  return win && ownOverlay(win) ? findGameWindow() || win : win;
+}
+
 function foregroundInfo() {
   // Fails closed: without focus detection nothing counts as the game (no keys sent, no clipboard read outside PoE2).
   if (!x11.available()) return { available: false, poeFocused: false, title: '', className: '' };
-  const win = x11.call('activeWindow');
+  const win = activeOrGame();
   // 0 = a native Wayland window (or none) is in front.
   if (!win) return { available: true, poeFocused: false, title: '', className: '' };
   const { className, title } = describe(win);
@@ -81,7 +108,7 @@ function foregroundInfo() {
 }
 
 function foregroundHandle() {
-  return x11.call('activeWindow') || null;
+  return activeOrGame() || null;
 }
 
 function sameWindow(h1, h2) {
@@ -111,6 +138,24 @@ function activate(win) {
 function restoreForeground(win) {
   return activate(win);
 }
+
+// An overlay that only shows information hands the keyboard back to the game right after it appears.
+const SHOW_SETTLE_MS = [40, 160];
+function keepGameFocused() {
+  const e = electronApi();
+  if (!e?.app) return;
+  e.app.on('browser-window-created', (_ev, win) => {
+    win.on('show', () => {
+      for (const ms of SHOW_SETTLE_MS) {
+        setTimeout(() => {
+          if (win.isDestroyed() || win.isFocusable()) return;
+          if (ownOverlay(x11.call('activeWindow') || 0) === win) activate(findGameWindow());
+        }, ms);
+      }
+    });
+  });
+}
+keepGameFocused();
 
 function focusGameWindow() {
   return activate(findGameWindow());
@@ -214,6 +259,69 @@ function canSendKeys() {
   return x11.available();
 }
 
+// An X11 hotkey grabs the keyboard while its key is held: keys sent meanwhile reach the Guide, not the game.
+// Windows has no such grab, so the callers send right away; here each sequence waits for that key to go up.
+const GRAB_POLL_MS = 5;
+const GRAB_WAIT_MAX_MS = 3000;
+let grabbedVk = 0;
+
+function mainVkOf(accelerator) {
+  const keys = String(accelerator || '').split('+').map((t) => t.trim()).filter((t) => t && !MOD_VK[t.toLowerCase()]);
+  return keys.length ? vkOf(keys[keys.length - 1]) : 0;
+}
+
+// The callers do not say which hotkey fired, so every registration notes its own key when it fires.
+function trackHotkeys() {
+  let globalShortcut;
+  try {
+    ({ globalShortcut } = require('electron'));
+  } catch {
+    return;
+  }
+  if (!globalShortcut?.register) return;
+  const register = globalShortcut.register.bind(globalShortcut);
+  globalShortcut.register = (accelerator, callback) =>
+    register(accelerator, () => {
+      grabbedVk = mainVkOf(accelerator);
+      callback();
+    });
+}
+trackHotkeys();
+
+// A key that never goes up drops the sequence: nothing is typed seconds later.
+// Keys go to the window in front: with an overlay of ours there (a click on one of its buttons), the game
+// comes to the front first; if it does not, nothing is sent.
+const GAME_FOCUS_WAIT_MS = 500;
+function whenGameInFront(run) {
+  const active = x11.call('activeWindow') || 0;
+  if (!active || !ownOverlay(active)) return void run();
+  const game = findGameWindow();
+  if (!game) return;
+  activate(game);
+  const started = Date.now();
+  const timer = setInterval(() => {
+    if (x11.call('activeWindow') === game) {
+      clearInterval(timer);
+      run();
+    } else if (Date.now() - started > GAME_FOCUS_WAIT_MS) clearInterval(timer);
+  }, GRAB_POLL_MS);
+}
+
+function whenHotkeyReleased(send) {
+  const run = () => whenGameInFront(send);
+  const vk = grabbedVk;
+  if (!vk || !isKeyDown(vk)) return void run();
+  const started = Date.now();
+  const timer = setInterval(() => {
+    if (isKeyDown(vk)) {
+      if (Date.now() - started > GRAB_WAIT_MAX_MS) clearInterval(timer);
+      return;
+    }
+    clearInterval(timer);
+    run();
+  }, GRAB_POLL_MS);
+}
+
 // OMNIKEY: ONE Ctrl+Alt+C per key press, only with PoE2 in front.
 let copyBusy = false;
 function sendAdvancedCopy() {
@@ -224,21 +332,26 @@ function sendAdvancedCopy() {
   // Scheduled first: a key call that throws must not leave the omnikey locked until restart.
   setTimeout(() => {
     copyBusy = false;
-  }, 260);
+  }, 260 + GRAB_WAIT_MAX_MS);
   const VK_CONTROL = 0x11;
   const VK_MENU = 0x12;
   const VK_C = 0x43;
-  kb(VK_CONTROL, 0);
-  setTimeout(() => kb(VK_MENU, 0), 8);
-  setTimeout(() => kb(VK_C, 0), 16);
-  setTimeout(() => kb(VK_C, KEYUP), 28);
-  setTimeout(() => kb(VK_MENU, KEYUP), 48);
-  setTimeout(() => kb(VK_CONTROL, KEYUP), 58);
-  // Safety: if the player is not holding Ctrl/Alt, release again (does nothing if they were already up).
-  setTimeout(() => {
-    if (!isKeyDown(VK_MENU)) kb(VK_MENU, KEYUP);
-    if (!isKeyDown(VK_CONTROL)) kb(VK_CONTROL, KEYUP);
-  }, 110);
+  whenHotkeyReleased(() => {
+    setTimeout(() => {
+      copyBusy = false;
+    }, 260);
+    kb(VK_CONTROL, 0);
+    setTimeout(() => kb(VK_MENU, 0), 8);
+    setTimeout(() => kb(VK_C, 0), 16);
+    setTimeout(() => kb(VK_C, KEYUP), 28);
+    setTimeout(() => kb(VK_MENU, KEYUP), 48);
+    setTimeout(() => kb(VK_CONTROL, KEYUP), 58);
+    // Safety: if the player is not holding Ctrl/Alt, release again (does nothing if they were already up).
+    setTimeout(() => {
+      if (!isKeyDown(VK_MENU)) kb(VK_MENU, KEYUP);
+      if (!isKeyDown(VK_CONTROL)) kb(VK_CONTROL, KEYUP);
+    }, 110);
+  });
   return true;
 }
 
@@ -276,19 +389,21 @@ const COPY_MODS_HOLD_MS = 50;
 function copyItemForPrice(accelerator) {
   if (!canSendKeys()) return false;
   const tokens = String(accelerator || '').split('+').map((x) => x.trim()).filter(Boolean);
-  for (const t of tokens) {
-    if (MOD_VK[t.toLowerCase()]) continue;
-    const vk = vkOf(t);
-    if (vk) kb(vk, KEYUP);
-  }
-  if (isKeyDown(VK_SHIFT)) kb(VK_SHIFT, KEYUP);
-  const need = [VK_CTRL, 0x12].filter((vk) => !isKeyDown(vk));
-  for (const vk of need) kb(vk, 0);
-  kb(0x43, 0);
-  kb(0x43, KEYUP);
-  if (need.length) setTimeout(() => {
-    for (const vk of [...need].reverse()) kb(vk, KEYUP);
-  }, COPY_MODS_HOLD_MS);
+  whenHotkeyReleased(() => {
+    for (const t of tokens) {
+      if (MOD_VK[t.toLowerCase()]) continue;
+      const vk = vkOf(t);
+      if (vk) kb(vk, KEYUP);
+    }
+    if (isKeyDown(VK_SHIFT)) kb(VK_SHIFT, KEYUP);
+    const need = [VK_CTRL, 0x12].filter((vk) => !isKeyDown(vk));
+    for (const vk of need) kb(vk, 0);
+    kb(0x43, 0);
+    kb(0x43, KEYUP);
+    if (need.length) setTimeout(() => {
+      for (const vk of [...need].reverse()) kb(vk, KEYUP);
+    }, COPY_MODS_HOLD_MS);
+  });
   return true;
 }
 
@@ -336,15 +451,17 @@ function sendChatPaste(heldAccelerator = '') {
   const VK_CONTROL = 0x11;
   const VK_V = 0x56;
   // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
-  for (const m of modifiersOf(heldAccelerator)) kb(MOD_VK[m], KEYUP);
-  kb(VK_RETURN, 0);
-  kb(VK_RETURN, KEYUP);
-  kb(VK_CONTROL, 0);
-  kb(VK_V, 0);
-  kb(VK_V, KEYUP);
-  kb(VK_CONTROL, KEYUP);
-  kb(VK_RETURN, 0);
-  kb(VK_RETURN, KEYUP);
+  whenHotkeyReleased(() => {
+    for (const m of modifiersOf(heldAccelerator)) kb(MOD_VK[m], KEYUP);
+    kb(VK_RETURN, 0);
+    kb(VK_RETURN, KEYUP);
+    kb(VK_CONTROL, 0);
+    kb(VK_V, 0);
+    kb(VK_V, KEYUP);
+    kb(VK_CONTROL, KEYUP);
+    kb(VK_RETURN, 0);
+    kb(VK_RETURN, KEYUP);
+  });
   return true;
 }
 
@@ -361,18 +478,22 @@ function copyDeadline(pending, accelerator, now = Date.now()) {
 // Forwards ONE key the player pressed (ESC tap); creates no new game action.
 function sendKeyTap(vk) {
   if (!canSendKeys()) return false;
-  kb(vk, 0);
-  kb(vk, KEYUP);
+  whenHotkeyReleased(() => {
+    kb(vk, 0);
+    kb(vk, KEYUP);
+  });
   return true;
 }
 
 // Only after the player picks a search in the quick menu: one choice = one key pair.
 function sendCtrlTap(vk) {
   if (!canSendKeys()) return false;
-  kb(0x11, 0);
-  kb(vk, 0);
-  kb(vk, KEYUP);
-  kb(0x11, KEYUP);
+  whenHotkeyReleased(() => {
+    kb(0x11, 0);
+    kb(vk, 0);
+    kb(vk, KEYUP);
+    kb(0x11, KEYUP);
+  });
   return true;
 }
 
