@@ -2,6 +2,8 @@
 // linux.cjs against a fake X11 layer: same exports as win32.cjs, game recognition, VK translation and the keys the game receives.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -226,6 +228,23 @@ await test('degraded calls answer what callers already handle', () => {
   assert.equal(linux.keyRepeatDelayMs(), 600);
   x.clip = 3;
   assert.equal(linux.clipboardSequence(), 3);
+});
+
+await test('Xwayland behind the input portal is read from its command line', () => {
+  const { xtestBehindPortal } = require('../main/src/app/xtest-portal.cjs');
+  const proc = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-proc-'));
+  const add = (pid, args) => {
+    fs.mkdirSync(path.join(proc, pid));
+    fs.writeFileSync(path.join(proc, pid, 'cmdline'), args.join('\0') + '\0');
+  };
+  add('10', ['/usr/bin/Xwayland', ':0', '-rootless']);
+  add('11', ['bash', '-c', 'echo Xwayland -enable-ei-portal']);
+  fs.mkdirSync(path.join(proc, 'self'));
+  assert.equal(xtestBehindPortal(proc), false);
+  add('12', ['/usr/bin/Xwayland', ':1', '-rootless', '-enable-ei-portal']);
+  assert.equal(xtestBehindPortal(proc), true);
+  assert.equal(xtestBehindPortal(path.join(proc, 'missing')), false);
+  fs.rmSync(proc, { recursive: true });
 });
 
 console.log(`\n${passed} testes ok`);

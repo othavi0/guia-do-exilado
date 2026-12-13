@@ -1,11 +1,12 @@
 # Linux
 
-O Guia do Exilado roda no Linux com o Path of Exile 2 pela Steam (Proton). Testado em Arch (Omarchy) com Hyprland.
+O Guia do Exilado roda no Linux com o Path of Exile 2 pela Steam (Proton). Testado em Arch (Omarchy) com Hyprland e em Ubuntu 26.04 com GNOME.
 
 ## Antes de jogar
 
 - Deixe o jogo em janela ou em "Tela cheia em janela" (opções gráficas, Modo de janela). São os dois modos testados. A tela cheia exclusiva não foi testada.
 - Troque a omnikey se o seu teclado não tem CapsLock ou se o sistema usa essa tecla para outra coisa. Nas Configurações, em Atalhos, escolha outra tecla, por exemplo F4.
+- No GNOME, na primeira tecla que o Guia manda ao jogo o sistema pede para permitir a interação remota. Enquanto você não permite, o jogo não copia o item e nada aparece. O pedido pode ficar atrás do jogo em tela cheia: use Alt+Tab para achar. Ele pode voltar depois de um tempo sem uso.
 
 ## Rodar
 
@@ -33,12 +34,13 @@ Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição, rode
 
 # Linux (English)
 
-Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested on Arch (Omarchy) with Hyprland.
+Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested on Arch (Omarchy) with Hyprland and on Ubuntu 26.04 with GNOME.
 
 - Keep the game windowed or in "Windowed Fullscreen", the two modes tested. Exclusive fullscreen was not tested.
 - Change the omnikey if your keyboard has no CapsLock, in Settings, under Hotkeys.
 - Run the AppImage. If it fails with `libfuse.so.2`, install FUSE 2, add `--appimage-extract-and-run`, or use the `.tar.gz` (extract it and run `guia-do-exilado` from the folder).
 - The Guide opens under X11 (XWayland), like the game, even in a Wayland session.
 - A key sent to the game goes out when you let go of the hotkey.
+- On GNOME the system asks to allow remote interaction the first time the Guide sends a key. Until you allow it the game copies nothing. The request can sit behind the fullscreen game (Alt+Tab to find it) and can come back after a while.
 - In fullscreen the game holds the mouse. While the mouse is over one of the Guide's windows, that window takes the keyboard and the game lets go of the mouse. Keys reach the game again once the mouse leaves it.
 - Not working yet: Path of Building 2 features, the game's own filter sound preview, and automatic updates.
