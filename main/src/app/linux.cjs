@@ -428,9 +428,12 @@ function modifiersOf(accelerator) {
 
 // The game reads Ctrl/Alt when its frame runs, not when C arrives: pressed ones stay down as long as the omnikey's.
 const COPY_MODS_HOLD_MS = 50;
+const COPY_MODS_POLL_MS = 5;
+const MOD_NAME = { 0x11: 'ctrl', 0x12: 'alt' };
 
 // Presses only the Ctrl/Alt not already held and releases only those; a held Shift is lifted and never pressed back.
-function copyItemForPrice(accelerator) {
+// A held Ctrl/Alt let go before the game's frame read it is pressed again until the same 50 ms end, as in win32.cjs.
+function copyItemForPrice(accelerator, report) {
   if (!canSendKeys()) return false;
   const tokens = String(accelerator || '').split('+').map((x) => x.trim()).filter(Boolean);
   whenHotkeyReleased(() => {
@@ -440,13 +443,24 @@ function copyItemForPrice(accelerator) {
       if (vk) kb(vk, KEYUP);
     }
     if (isKeyDown(VK_SHIFT)) kb(VK_SHIFT, KEYUP);
-    const need = [VK_CTRL, 0x12].filter((vk) => !isKeyDown(vk));
+    const held = [VK_CTRL, 0x12].filter((vk) => isKeyDown(vk));
+    const need = [VK_CTRL, 0x12].filter((vk) => !held.includes(vk));
     for (const vk of need) kb(vk, 0);
     kb(0x43, 0);
     kb(0x43, KEYUP);
-    if (need.length) setTimeout(() => {
-      for (const vk of [...need].reverse()) kb(vk, KEYUP);
-    }, COPY_MODS_HOLD_MS);
+    const again = [];
+    const start = Date.now();
+    const timer = setInterval(() => {
+      for (const vk of held) {
+        if (again.includes(vk) || isKeyDown(vk)) continue;
+        kb(vk, 0);
+        again.push(vk);
+      }
+      if (Date.now() - start < COPY_MODS_HOLD_MS) return;
+      clearInterval(timer);
+      for (const vk of [...need, ...again].reverse()) kb(vk, KEYUP);
+      report?.({ held: held.map((vk) => MOD_NAME[vk]), early: again.map((vk) => MOD_NAME[vk]) });
+    }, COPY_MODS_POLL_MS);
   });
   return true;
 }

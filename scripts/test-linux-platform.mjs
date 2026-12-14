@@ -194,6 +194,20 @@ await test('price with Ctrl+Alt held: only C is tapped', async () => {
   assert.ok(x.down.has(KS.ctrl) && x.down.has(KS.alt), 'player keys untouched');
 });
 
+await test('price with Alt let go right away: Alt pressed again until the copy ends, Ctrl untouched', async () => {
+  x.down.add(KS.ctrl).add(KS.alt);
+  let rep = null;
+  linux.copyItemForPrice('Ctrl+Alt+D', (r) => (rep = r));
+  x.down.delete(KS.alt);
+  await sleep(20);
+  assert.ok(x.down.has(KS.alt), 'Alt held again for the game');
+  await sleep(70);
+  assert.ok(!x.down.has(KS.alt), 'Alt let go at the end');
+  assert.ok(x.down.has(KS.ctrl), 'Ctrl still held by the player is untouched');
+  assert.equal(copies(), 1);
+  assert.deepEqual(rep, { held: ['ctrl', 'alt'], early: ['alt'] });
+});
+
 await test('price with a held Shift: Shift is lifted and never pressed back', async () => {
   x.down.add(KS.ctrl).add(KS.shift);
   linux.copyItemForPrice('Ctrl+Shift+D');
