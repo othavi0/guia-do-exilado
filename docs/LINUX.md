@@ -23,10 +23,10 @@ Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição, rode
 - A pasta do jogo e o `Client.txt` são achados nas bibliotecas da Steam (nativa, Flatpak e Snap). O filtro de itens é achado dentro do prefixo do Proton.
 - Uma tecla enviada ao jogo sai quando você solta a tecla do atalho. No X11 o teclado fica reservado ao atalho enquanto a tecla está apertada.
 - Em tela cheia o jogo prende o mouse. Com o mouse em cima de uma janela do Guia, ela pega o teclado e o jogo solta o mouse. Ao sair de cima dela, o teclado volta para o jogo. Enquanto o mouse está sobre uma janela do Guia, as teclas não chegam ao jogo.
+- Comparar item e Upgrader usam a pasta do Path of Building 2 para Windows (a portátil ou a instalada pelo Wine) com o LuaJIT do sistema. Instale o pacote `luajit` da sua distribuição. O Guia procura a pasta do PoB2 na sua pasta pessoal. Se não achar, escolha a pasta em Configurações.
 
 ## Ainda não funciona
 
-- Comparar item e Upgrader com o Path of Building 2.
 - Prévia dos sons do filtro que vêm do jogo.
 - Atualização automática. O Guia avisa da versão nova e a página de Releases tem o AppImage.
 
@@ -43,4 +43,5 @@ Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested o
 - A key sent to the game goes out when you let go of the hotkey.
 - On GNOME and KDE Plasma (Wayland) the system asks to allow remote interaction the first time the Guide sends a key. Until you allow it the game copies nothing. The request can sit behind the fullscreen game (Alt+Tab to find it) and can come back after a while.
 - In fullscreen the game holds the mouse. While the mouse is over one of the Guide's windows, that window takes the keyboard and the game lets go of the mouse. Keys reach the game again once the mouse leaves it.
-- Not working yet: Path of Building 2 features, the game's own filter sound preview, and automatic updates.
+- Item compare and the Upgrader run the Windows Path of Building 2 folder (portable, or installed through Wine) on the system's LuaJIT. Install your distro's `luajit` package. The Guide looks for the PoB2 folder in your home folder, and you can pick it in Settings.
+- Not working yet: the game's own filter sound preview and automatic updates.
