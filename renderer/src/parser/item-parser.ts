@@ -32,6 +32,7 @@ export interface ParsedItem {
   name: string;
   base: string;
   itemLevel?: number;
+  areaLevel?: number;
   quality?: number;
   levelReq?: number;
   attrs: { label: string; value: string }[];
@@ -39,6 +40,8 @@ export interface ParsedItem {
   sockets?: string;
   mods: ItemMod[];
   corrupted: boolean;
+  // Like EE2: an "Unmodifiable" item also counts as corrupted.
+  unmodifiable: boolean;
   twiceCorrupted: boolean;
   sanctified: boolean;
   unidentified: boolean;
@@ -66,8 +69,8 @@ function headerKind(words: string): { kind: ModKind; origin: ModOrigin } {
 // Both are "enchant" on the trade site.
 const ENHANCEMENT = /^\{\s*(Corruption Enhancement|Enhancement)\s*(?:—\s*(.+?))?\s*\}$/i;
 
-// "179(170-179)" or, when the roll has a single base value, "50(40)" (same as EE2: max = min).
-const RANGE = /([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)(?:[-–](-?\d+(?:\.\d+)?))?\)/g;
+// "179(170-179)" or, when the roll has a single base value, "50(40)" (same as EE2: max = min). Ranges may cross zero: "-29(-40-+40)".
+const RANGE = /([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)(?:[-–]([+-]?\d+(?:\.\d+)?))?\)/g;
 
 // Ctrl+Alt+C brings the value BEFORE the quality bonus; the game and trade site show it after (28 -> 39). The roll bar stays as it came.
 function scaleByQuality(parts: ModPart[], tags: string | undefined): void {
@@ -114,11 +117,27 @@ function parseLine(line: string): { parts: ModPart[]; rolls: number[] } {
     const min = parseFloat(m[2]);
     const max = m[3] === undefined ? min : parseFloat(m[3]);
     parts.push({ value, min, max, shown: m[1] });
-    if (max !== min) rolls.push(Math.max(0, Math.min(1, (Math.abs(value) - Math.abs(min)) / (Math.abs(max) - Math.abs(min)))));
+    // Ends of opposite signs ("-40-+40", "25--25") roll on the signed scale; same-sign ends by magnitude.
+    const signed = min * max < 0 || Math.abs(min) === Math.abs(max);
+    const q = signed ? (value - min) / (max - min) : (Math.abs(value) - Math.abs(min)) / (Math.abs(max) - Math.abs(min));
+    if (max !== min && Number.isFinite(q)) rolls.push(Math.max(0, Math.min(1, q)));
     last = m.index! + m[0].length;
   }
   if (last < line.length) parts.push({ text: line.slice(last) });
   return { parts, rolls };
+}
+
+const UNSCALABLE = /\s+—\s+Unscalable Value$/;
+
+// Like EE2: reminder text in parentheses may span several lines.
+function dropReminders(lines: string[]): string[] {
+  let inside = false;
+  return lines.filter((l) => {
+    if (l.startsWith('(')) inside = true;
+    if (!inside) return true;
+    if (l.endsWith(')')) inside = false;
+    return false;
+  });
 }
 
 const LEGACY_RANGE = /\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)/;
@@ -131,7 +150,8 @@ function cleanSuffix(line: string): { text: string; kind?: ModKind } {
 }
 
 export function parseItem(raw: string): ParsedItem | null {
-  const text = raw.replace(/\r/g, '').trim();
+  // Like EE2: the game puts U+200B (gem icons) in the copied text.
+  const text = raw.replace(/[\r\u200b]/g, '').trim();
   if (!/^Item Class: /m.test(text)) return null;
   const sections = text.split('\n').reduce<string[][]>(
     (acc, line) => {
@@ -158,6 +178,7 @@ export function parseItem(raw: string): ParsedItem | null {
     properties: [],
     mods: [],
     corrupted: false,
+    unmodifiable: false,
     twiceCorrupted: false,
     sanctified: false,
     unidentified: false,
@@ -171,6 +192,7 @@ export function parseItem(raw: string): ParsedItem | null {
   };
 
   let afterItemLevel = false;
+  let gearLevels = 0;
   for (const sec of sections.slice(1)) {
     const first = sec[0];
     const unid = sec.length === 1 ? /^Unidentified(?: \(Tier (\d+)\))?$/.exec(first) : null;
@@ -179,14 +201,16 @@ export function parseItem(raw: string): ParsedItem | null {
       item.unidTier = unid[1] ? Number(unid[1]) : null;
       continue;
     }
-    if (sec.length === 1 && /^(Corrupted|Twice Corrupted|Mirrored|Sanctified|Foil Unique)$/.test(first)) {
+    if (sec.length === 1 && /^(Corrupted|Twice Corrupted|Unmodifiable|Mirrored|Sanctified|Foil Unique)$/.test(first)) {
       if (first === 'Corrupted') item.corrupted = true;
+      if (first === 'Unmodifiable') item.corrupted = item.unmodifiable = true;
       if (first === 'Twice Corrupted') item.corrupted = item.twiceCorrupted = true;
       if (first === 'Mirrored') item.mirrored = true;
       if (first === 'Sanctified') item.sanctified = true;
       if (first === 'Foil Unique') item.foil = true;
       continue;
     }
+    if (first.startsWith('Area Level: ')) item.areaLevel = parseInt(first.slice(12), 10) || undefined;
     if (first.startsWith('Item Level: ')) {
       item.itemLevel = parseInt(first.slice(12), 10);
       afterItemLevel = true;
@@ -204,7 +228,7 @@ export function parseItem(raw: string): ParsedItem | null {
     if (first.startsWith('Requires: ')) {
       for (const part of first.slice(10).split(',')) {
         const lv = /Level (\d+)/.exec(part);
-        const at = /(\d+)\s+(Str|Dex|Int)/.exec(part);
+        const at = /(\d+)\s+(?:\([^)]*\)\s+)?(Str|Dex|Int)/.exec(part);
         if (lv) item.levelReq = Number(lv[1]);
         else if (at) item.attrs.push({ label: at[2], value: at[1] });
       }
@@ -219,7 +243,7 @@ export function parseItem(raw: string): ParsedItem | null {
     if (sec.some((l) => l.startsWith('{'))) {
       item.advanced = true;
       let cur: ItemMod | null = null;
-      for (const l of sec) {
+      for (const l of dropReminders(sec)) {
         const en = ENHANCEMENT.exec(l);
         if (en) {
           cur = { kind: 'enchant', origin: /^corruption/i.test(en[1]) ? 'corrupted' : undefined, tags: en[2], lines: [] };
@@ -239,19 +263,19 @@ export function parseItem(raw: string): ParsedItem | null {
           item.mods.push(cur);
           continue;
         }
-        if (l.startsWith('(') && l.endsWith(')')) continue;
         if (!cur) {
           cur = { kind: 'explicit', lines: [] };
           item.mods.push(cur);
         }
-        const { text: t } = cleanSuffix(l.replace(/\s+—\s+Unscalable Value$/, '').replace(LEGACY_RANGE, ''));
+        const unscalable = UNSCALABLE.test(l);
+        const { text: t } = cleanSuffix(l.replace(UNSCALABLE, '').replace(LEGACY_RANGE, ''));
         const { parts, rolls } = parseLine(t);
         const incr = /(\d+(?:\.\d+)?)%\s*Increased/i.exec(cur.tags ?? '');
         if (incr) {
           (cur.baseLines ??= []).push(JSON.parse(JSON.stringify(parts)) as ModPart[]);
           cur.incr = parseFloat(incr[1]);
         }
-        scaleByQuality(parts, cur.tags);
+        if (!unscalable) scaleByQuality(parts, cur.tags);
         cur.lines.push(parts);
         if (rolls.length) {
           // Averaged over the lines that have a range only: a fixed line must not pull the roll down.
@@ -265,6 +289,9 @@ export function parseItem(raw: string): ParsedItem | null {
 
     if (!afterItemLevel) {
       for (const l of sec) {
+        // Gem levels from gear count in "Level" but not on the trade site (an 18 gem shows 23 with +5 from gear).
+        const fromGear = /^\+(\d+) Levels? from Global Modifiers/.exec(l);
+        if (fromGear) gearLevels += Number(fromGear[1]);
         const m = /^([^:]+):\s*(.+)$/.exec(l);
         if (!m) continue;
         const label = m[1];
@@ -275,8 +302,9 @@ export function parseItem(raw: string): ParsedItem | null {
       continue;
     }
 
-    if (sec.every((l) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l))) {
-      for (const l of sec) {
+    const modLines = dropReminders(sec);
+    if (modLines.length && modLines.every((l) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l))) {
+      for (const l of modLines) {
         const { text: t, kind } = cleanSuffix(l.replace(LEGACY_RANGE, ''));
         const { parts } = parseLine(t);
         item.mods.push({ kind: kind ?? (item.rarity === 'Unique' ? 'unique' : 'explicit'), lines: [parts] });
@@ -284,6 +312,12 @@ export function parseItem(raw: string): ParsedItem | null {
     }
   }
 
+  if (gearLevels) {
+    item.properties = item.properties.map((p) => {
+      const n = p.label === 'Level' ? parseInt(p.value, 10) - gearLevels : NaN;
+      return n > 0 ? { ...p, value: String(n) } : p;
+    });
+  }
   item.prefixes = item.mods.filter((m) => m.kind === 'prefix').length;
   item.suffixes = item.mods.filter((m) => m.kind === 'suffix').length;
   item.maxAffixes = item.rarity === 'Rare' ? 3 : item.rarity === 'Magic' ? 1 : 0;

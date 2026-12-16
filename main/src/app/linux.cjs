@@ -248,6 +248,16 @@ function clipboardSequence() {
   return x11.call('clipboardCount');
 }
 
+// Copied files show up in Electron's own format list on Linux (text/uri-list).
+function clipboardHasFiles() {
+  return false;
+}
+
+// Windows only.
+function disableWindowTransitions() {
+  return false;
+}
+
 function keyRepeatDelayMs() {
   return x11.call('repeatDelayMs') || 1000;
 }
@@ -367,8 +377,9 @@ function whenHotkeyReleased(send) {
 }
 
 // OMNIKEY: ONE Ctrl+Alt+C per key press, only with PoE2 in front.
+// Windows sends a plain Ctrl+C since 0.9.2. Here the sequence tested under Proton stays: the game copies the same text.
 let copyBusy = false;
-function sendAdvancedCopy() {
+function sendItemCopy() {
   if (!canSendKeys()) return false;
   // A held key repeats the hotkey: ignored while the previous copy is still finishing (overlapping sequences leave Alt stuck).
   if (copyBusy) return false;
@@ -429,14 +440,18 @@ function modifiersOf(accelerator) {
 // The game reads Ctrl/Alt when its frame runs, not when C arrives: pressed ones stay down as long as the omnikey's.
 const COPY_MODS_HOLD_MS = 50;
 const COPY_MODS_POLL_MS = 5;
-const MOD_NAME = { 0x11: 'ctrl', 0x12: 'alt' };
+const MOD_NAME = { 0x10: 'shift', 0x11: 'ctrl', 0x12: 'alt' };
 
 // Presses only the Ctrl/Alt not already held and releases only those; a held Shift is lifted and never pressed back.
-// A held Ctrl/Alt let go before the game's frame read it is pressed again until the same 50 ms end, as in win32.cjs.
-function copyItemForPrice(accelerator, report) {
+// A held Ctrl/Alt let go before the game's frame read it is pressed again until the same 50 ms end. With that, Alt is
+// never lifted before the copy, so keepMods (which asks win32.cjs not to lift it) changes nothing here.
+// canSend is asked again once the hotkey is let go: the game may have lost the focus meanwhile.
+function copyItemForPrice(accelerator, _keepMods, report, canSend = () => true) {
   if (!canSendKeys()) return false;
   const tokens = String(accelerator || '').split('+').map((x) => x.trim()).filter(Boolean);
+  const atPress = [VK_SHIFT, VK_CTRL, 0x12].filter((vk) => isKeyDown(vk)).map((vk) => MOD_NAME[vk]);
   whenHotkeyReleased(() => {
+    if (!canSend()) return report?.({ atPress, cancelled: true });
     for (const t of tokens) {
       if (MOD_VK[t.toLowerCase()]) continue;
       const vk = vkOf(t);
@@ -459,7 +474,7 @@ function copyItemForPrice(accelerator, report) {
       if (Date.now() - start < COPY_MODS_HOLD_MS) return;
       clearInterval(timer);
       for (const vk of [...need, ...again].reverse()) kb(vk, KEYUP);
-      report?.({ held: held.map((vk) => MOD_NAME[vk]), early: again.map((vk) => MOD_NAME[vk]) });
+      report?.({ atPress, held: held.map((vk) => MOD_NAME[vk]), pressedCtrl: need.includes(VK_CTRL), early: again.map((vk) => MOD_NAME[vk]) });
     }, COPY_MODS_POLL_MS);
   });
   return true;
@@ -494,7 +509,7 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
     }
     if (!canSend()) return cancelCopyAfterRelease();
     for (const vk of [...mods].reverse()) if (isKeyDown(vk)) kb(vk, KEYUP);
-    if (sendAdvancedCopy()) {
+    if (sendItemCopy()) {
       cancelCopyAfterRelease();
       if (onSent) onSent();
     } else if (now - releasedAt > BUSY_RETRY_MS) cancelCopyAfterRelease();
@@ -503,24 +518,30 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
 }
 
 // CHAT MACRO: Enter, Ctrl+V, Enter. One player key = one message, only with PoE2 in front.
-function sendChatPaste(heldAccelerator = '') {
-  if (!canSendKeys()) return false;
+// Resolves false when nothing was typed: canSend said no, the hotkey never went up or the game did not come to the front.
+function sendChatPaste(heldAccelerator = '', canSend = () => true) {
+  if (!canSendKeys()) return Promise.resolve(false);
   const VK_RETURN = 0x0d;
   const VK_CONTROL = 0x11;
   const VK_V = 0x56;
-  // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
-  whenHotkeyReleased(() => {
-    for (const m of modifiersOf(heldAccelerator)) kb(MOD_VK[m], KEYUP);
-    kb(VK_RETURN, 0);
-    kb(VK_RETURN, KEYUP);
-    kb(VK_CONTROL, 0);
-    kb(VK_V, 0);
-    kb(VK_V, KEYUP);
-    kb(VK_CONTROL, KEYUP);
-    kb(VK_RETURN, 0);
-    kb(VK_RETURN, KEYUP);
+  return new Promise((resolve) => {
+    const giveUp = setTimeout(() => resolve(false), GRAB_WAIT_MAX_MS + GAME_FOCUS_WAIT_MS + 100);
+    whenHotkeyReleased(() => {
+      clearTimeout(giveUp);
+      if (!canSend()) return resolve(false);
+      // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
+      for (const m of modifiersOf(heldAccelerator)) kb(MOD_VK[m], KEYUP);
+      kb(VK_RETURN, 0);
+      kb(VK_RETURN, KEYUP);
+      kb(VK_CONTROL, 0);
+      kb(VK_V, 0);
+      kb(VK_V, KEYUP);
+      kb(VK_CONTROL, KEYUP);
+      kb(VK_RETURN, 0);
+      kb(VK_RETURN, KEYUP);
+      resolve(true);
+    });
   });
-  return true;
 }
 
 const COPY_WAIT_MS = 1500;
@@ -563,4 +584,4 @@ function sendCtrlTap(vk) {
   return true;
 }
 
-module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };
+module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendItemCopy, clipboardSequence, clipboardHasFiles, disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };

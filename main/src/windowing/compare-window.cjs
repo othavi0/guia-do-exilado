@@ -8,6 +8,7 @@ const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { tr } = require('../app/lang.cjs');
 const { compareWidth, compareZoom, applyZoom } = require('./zoom.cjs');
 const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
+const clipRestore = require('../shortcuts/clip-restore.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
 const { isPtItem } = require('../app/item-text.cjs');
@@ -286,7 +287,8 @@ function startCompareCheck() {
   }
   const accel = shared.config?.hotkeys?.pobCompare || 'Ctrl+Shift+C';
   compareState.pending = { since: now, until: now + COPY_WAIT_MS };
-  // One key from the player = one Ctrl+Alt+C, sent once the letter is let go; the wait counts from then.
+  clipRestore.beforeCopy();
+  // One key from the player = one Ctrl+C, sent once the letter is let go; the wait counts from then.
   compareState.copyId = copyItemAfterRelease(
     accel,
     () => {
@@ -307,6 +309,7 @@ function startCompareCheck() {
       clearInterval(comparePoll);
       comparePoll = null;
       compareState.pending = null;
+      clipboardWatch.copyWaitEnded();
       return;
     }
     void clipboardWatch.clipboardTick();

@@ -116,7 +116,7 @@ await test('fails closed without X: nothing is the game and no key goes out', ()
   assert.equal(linux.foregroundInfo().available, false);
   assert.equal(linux.foregroundInfo().poeFocused, false);
   assert.equal(linux.gameWindowExists(), null);
-  assert.equal(linux.sendAdvancedCopy(), false);
+  assert.equal(linux.sendItemCopy(), false);
   assert.equal(linux.sendKeyTap(0x1b), false);
   assert.equal(linux.clipboardSequence(), null);
   assert.equal(linux.isKeyDown(0x11), false);
@@ -146,15 +146,24 @@ await test('Esc tap and Ctrl taps send the matching keys', () => {
   assert.deepEqual(x.sent, ['+esc', '-esc', '+ctrl', '+f', '-f', '-ctrl']);
 });
 
-await test('chat macro: hotkey modifiers lifted, then Enter, Ctrl+V, Enter', () => {
+await test('chat macro: hotkey modifiers lifted, then Enter, Ctrl+V, Enter', async () => {
   x.down.add(KS.alt);
-  linux.sendChatPaste('Alt+F5');
+  assert.equal(await linux.sendChatPaste('Alt+F5'), true);
   assert.deepEqual(x.sent, ['-alt', '+enter', '-enter', '+ctrl', '+v', '-v', '-ctrl', '+enter', '-enter']);
 });
 
+await test('chat macro and price: game no longer in front, nothing is sent', async () => {
+  let rep = null;
+  assert.equal(await linux.sendChatPaste('F5', () => false), false);
+  linux.copyItemForPrice('Ctrl+D', true, (r) => (rep = r), () => false);
+  await sleep(80);
+  assert.deepEqual(x.sent, []);
+  assert.equal(rep.cancelled, true);
+});
+
 await test('omnikey: one Ctrl+Alt+C, nothing left down, a second press while busy is dropped', async () => {
-  assert.equal(linux.sendAdvancedCopy(), true);
-  assert.equal(linux.sendAdvancedCopy(), false);
+  assert.equal(linux.sendItemCopy(), true);
+  assert.equal(linux.sendItemCopy(), false);
   await sleep(150);
   assert.equal(copies(), 1);
   assert.equal(x.down.size, 0);
@@ -188,7 +197,7 @@ await test('compare: game lost focus before the release, nothing is sent', async
 
 await test('price with Ctrl+Alt held: only C is tapped', async () => {
   x.down.add(KS.ctrl).add(KS.alt);
-  linux.copyItemForPrice('Ctrl+Alt+D');
+  linux.copyItemForPrice('Ctrl+Alt+D', false);
   assert.deepEqual(x.sent, ['-d', '+c', '-c']);
   await sleep(80);
   assert.ok(x.down.has(KS.ctrl) && x.down.has(KS.alt), 'player keys untouched');
@@ -197,7 +206,7 @@ await test('price with Ctrl+Alt held: only C is tapped', async () => {
 await test('price with Alt let go right away: Alt pressed again until the copy ends, Ctrl untouched', async () => {
   x.down.add(KS.ctrl).add(KS.alt);
   let rep = null;
-  linux.copyItemForPrice('Ctrl+Alt+D', (r) => (rep = r));
+  linux.copyItemForPrice('Ctrl+Alt+D', false, (r) => (rep = r));
   x.down.delete(KS.alt);
   await sleep(20);
   assert.ok(x.down.has(KS.alt), 'Alt held again for the game');
@@ -205,12 +214,12 @@ await test('price with Alt let go right away: Alt pressed again until the copy e
   assert.ok(!x.down.has(KS.alt), 'Alt let go at the end');
   assert.ok(x.down.has(KS.ctrl), 'Ctrl still held by the player is untouched');
   assert.equal(copies(), 1);
-  assert.deepEqual(rep, { held: ['ctrl', 'alt'], early: ['alt'] });
+  assert.deepEqual(rep, { atPress: ['ctrl', 'alt'], held: ['ctrl', 'alt'], pressedCtrl: false, early: ['alt'] });
 });
 
 await test('price with a held Shift: Shift is lifted and never pressed back', async () => {
   x.down.add(KS.ctrl).add(KS.shift);
-  linux.copyItemForPrice('Ctrl+Shift+D');
+  linux.copyItemForPrice('Ctrl+Shift+D', false);
   await sleep(80);
   assert.ok(x.sent.indexOf('-shift') < x.sent.indexOf('+c'));
   assert.ok(!x.sent.includes('+shift'));

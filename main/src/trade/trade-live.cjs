@@ -4,8 +4,8 @@ const zlib = require('node:zlib');
 // Each search pauses after RUN_MS (warned WARN_MS before) and only a click renews it, so nothing stays open unattended.
 
 const LIVE_URL = 'wss://www.pathofexile.com/api/trade2/live/poe2/';
-const MAX_SEARCHES = 3;
-const RUN_MS = 30 * 60 * 1000;
+const MAX_SEARCHES = 10;
+const RUN_MS = 60 * 60 * 1000;
 const WARN_MS = 2 * 60 * 1000;
 const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 const MAX_RETRIES = 6;
@@ -17,7 +17,7 @@ const MAX_PUSH_IDS = 30;
 // Failed fetches in a row before the search pauses (the site restricts access after many errors).
 const MAX_FETCH_FAILS = 3;
 const NAME_MAX = 60;
-const LINK_RE = /^https:\/\/(?:www\.)?pathofexile\.com\/trade2\/search\/poe2\/([^/?#]{1,80})(?:\/([A-Za-z0-9_-]{4,16000}={0,2}))?(?:\/live)?\/?(?:\?([^#]*))?(?:#.*)?$/i;
+const LINK_RE = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\/trade2\/search\/poe2\/([^/?#]{1,80})(?:\/([A-Za-z0-9_-]{4,16000}={0,2}))?(?:\/live)?\/?(?:\?([^#]*))?(?:#.*)?$/i;
 // The site's search ids are now the gzipped query itself, so big searches give ids of thousands of characters.
 const SEARCH_ID_RE = /^[A-Za-z0-9_-]{4,16000}$/;
 // Links made by PoB and the site's share button carry the whole query, gzipped and base64url-encoded ("H4sI" is the gzip header).
@@ -127,7 +127,7 @@ class LiveSearches {
     const s = this.searches.get(id);
     if (!s) throw new LiveError('missing');
     if (s.status !== 'paused') {
-      // A running search only gets its 30 minutes back.
+      // A running search only gets its full hour back.
       this.arm(s);
       return this.changed();
     }
