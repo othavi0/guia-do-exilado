@@ -148,7 +148,10 @@ await test('Esc tap and Ctrl taps send the matching keys', () => {
 
 await test('chat macro: hotkey modifiers lifted, then Enter, Ctrl+V, Enter', async () => {
   x.down.add(KS.alt);
-  assert.equal(await linux.sendChatPaste('Alt+F5'), true);
+  const sending = linux.sendChatPaste('Alt+F5');
+  await sleep(10);
+  assert.deepEqual(x.sent, [], 'waits for Wine to see the new clipboard owner');
+  assert.equal(await sending, true);
   assert.deepEqual(x.sent, ['-alt', '+enter', '-enter', '+ctrl', '+v', '-v', '-ctrl', '+enter', '-enter']);
 });
 

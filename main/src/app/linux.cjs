@@ -518,6 +518,8 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
 }
 
 // CHAT MACRO: Enter, Ctrl+V, Enter. One player key = one message, only with PoE2 in front.
+// Wine learns of the new clipboard owner on its own time: Ctrl+V right after the copy lost 6 pastes in 50, none from 10 ms on.
+const CLIPBOARD_SETTLE_MS = 50;
 // Resolves false when nothing was typed: canSend said no, the hotkey never went up or the game did not come to the front.
 function sendChatPaste(heldAccelerator = '', canSend = () => true) {
   if (!canSendKeys()) return Promise.resolve(false);
@@ -526,8 +528,9 @@ function sendChatPaste(heldAccelerator = '', canSend = () => true) {
   const VK_V = 0x56;
   return new Promise((resolve) => {
     const giveUp = setTimeout(() => resolve(false), GRAB_WAIT_MAX_MS + GAME_FOCUS_WAIT_MS + 100);
-    whenHotkeyReleased(() => {
+    whenHotkeyReleased(async () => {
       clearTimeout(giveUp);
+      await new Promise((r) => setTimeout(r, CLIPBOARD_SETTLE_MS));
       if (!canSend()) return resolve(false);
       // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
       for (const m of modifiersOf(heldAccelerator)) kb(MOD_VK[m], KEYUP);
