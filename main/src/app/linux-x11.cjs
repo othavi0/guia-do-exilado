@@ -1,12 +1,16 @@
 'use strict';
 // Thin Xlib/XTest/XFixes layer for linux.cjs. The game runs in XWayland, and so does the app (ozone x11).
-// Reads only window properties, key and pointer state; keys go out through XTest.
+// Reads only window properties, key and pointer state; keys go out through XTest, or as window events where XTest needs
+// the system's permission (xtest-portal.cjs).
+const { xtestBehindPortal } = require('./xtest-portal.cjs');
 
 let x = null;
 
 const PROP_MAX = 1024;
 const EVENT_SIZE = 192; // sizeof(XEvent) on 64-bit
 const ACTIVATE_MASK = 0x180000; // SubstructureRedirectMask | SubstructureNotifyMask
+const MOD_KEYSYMS = [[0xffe1, 1], [0xffe2, 1], [0xffe3, 4], [0xffe4, 4], [0xffe9, 8], [0xffea, 8]]; // Shift, Ctrl, Alt -> state bit
+const KEY_SEQUENCE_MS = 500;
 
 function load() {
   if (x !== null) return x;
@@ -53,7 +57,7 @@ function load() {
     } catch (err) {
       console.warn('[linux] XTest indisponível, nenhuma tecla será enviada:', err.message);
     }
-    x = { koffi, f, d, root, atom, fakeKey, onError, clip: openClipboardWatch(koffi, f) };
+    x = { koffi, f, d, root, atom, fakeKey, onError, clip: openClipboardWatch(koffi, f), portal: xtestBehindPortal(), mods: { pressed: 0, lifted: 0, at: 0 } };
   } catch (err) {
     console.warn('[linux] Xlib indisponível, detecção de foco desativada:', err.message);
     x = false;
@@ -111,6 +115,39 @@ function numbers(a, win, name) {
   return Array.isArray(v) ? v : [];
 }
 
+// Shift/Ctrl/Alt as the game should see them: the player's, plus the ones sent down, minus the ones sent up.
+function modState(a, keycode, down) {
+  const m = a.mods;
+  if (Date.now() - m.at > KEY_SEQUENCE_MS) m.pressed = m.lifted = 0;
+  m.at = Date.now();
+  const state = (api.pointerButtons(a) & 13 & ~m.lifted) | m.pressed;
+  const bit = MOD_KEYSYMS.find(([ks]) => api.keycode(a, ks) === keycode)?.[1] ?? 0;
+  if (down) {
+    m.pressed |= bit;
+    m.lifted &= ~bit;
+  } else {
+    m.pressed &= ~bit;
+    m.lifted |= bit;
+  }
+  return state;
+}
+
+// The same key as an event straight to the focused window, which Wine takes like a real one.
+function postKey(a, keycode, down) {
+  const win = api.inputFocus(a);
+  if (win <= 1) return false; // None or PointerRoot
+  const ev = Buffer.alloc(EVENT_SIZE);
+  ev.writeInt32LE(down ? 2 : 3, 0); // KeyPress, KeyRelease
+  ev.writeBigUInt64LE(BigInt(win), 32);
+  ev.writeBigUInt64LE(BigInt(a.root), 40);
+  ev.writeUInt32LE(modState(a, keycode, down), 80);
+  ev.writeUInt32LE(keycode, 84);
+  ev.writeInt32LE(1, 88); // same_screen
+  const ok = a.f.XSendEvent(a.d, win, 0, down ? 1 : 2, ev) !== 0;
+  a.f.XFlush(a.d);
+  return ok;
+}
+
 const api = {
   activeWindow(a) {
     return numbers(a, a.root, '_NET_ACTIVE_WINDOW')[0] || 0;
@@ -164,7 +201,9 @@ const api = {
     return a.f.XKeysymToKeycode(a.d, keysym);
   },
   sendKey(a, keycode, down) {
-    if (!a.fakeKey || !keycode) return false;
+    if (!keycode) return false;
+    if (a.portal) return postKey(a, keycode, down);
+    if (!a.fakeKey) return false;
     a.fakeKey(a.d, keycode, down ? 1 : 0, 0);
     a.f.XFlush(a.d);
     return true;

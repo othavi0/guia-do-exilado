@@ -6,7 +6,6 @@ O Guia do Exilado roda no Linux com o Path of Exile 2 pela Steam (Proton). Testa
 
 - Deixe o jogo em janela ou em "Tela cheia em janela" (opções gráficas, Modo de janela). São os dois modos testados. A tela cheia exclusiva não foi testada.
 - Troque a omnikey se o seu teclado não tem CapsLock ou se o sistema usa essa tecla para outra coisa. Nas Configurações, em Atalhos, escolha outra tecla, por exemplo F4.
-- No GNOME e no KDE Plasma (Wayland), na primeira tecla que o Guia manda ao jogo o sistema pede para permitir a interação remota. Enquanto você não permite, o jogo não copia o item e nada aparece. O pedido pode ficar atrás do jogo em tela cheia: use Alt+Tab para achar. Ele pode voltar depois de um tempo sem uso.
 
 ## Rodar
 
@@ -41,7 +40,6 @@ Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested o
 - Mark the AppImage as executable and open it. FUSE 2 is not needed. If it does not open, add `--appimage-extract-and-run` or use the `.tar.gz` (extract it and run `guia-do-exilado` from the folder).
 - The Guide opens under X11 (XWayland), like the game, even in a Wayland session.
 - A key sent to the game goes out when you let go of the hotkey.
-- On GNOME and KDE Plasma (Wayland) the system asks to allow remote interaction the first time the Guide sends a key. Until you allow it the game copies nothing. The request can sit behind the fullscreen game (Alt+Tab to find it) and can come back after a while.
 - In fullscreen the game holds the mouse. While the mouse is over one of the Guide's windows, that window takes the keyboard and the game lets go of the mouse. Keys reach the game again once the mouse leaves it.
 - Item compare and the Upgrader run the Windows Path of Building 2 folder (portable, or installed through Wine) on the system's LuaJIT. Install your distro's `luajit` package. The Guide looks for the PoB2 folder in your home folder, and you can pick it in Settings.
 - Not working yet: the game's own filter sound preview and automatic updates (the Guide shows the new version and the button opens the Releases page).
