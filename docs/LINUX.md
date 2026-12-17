@@ -15,7 +15,7 @@ Baixe o AppImage e rode:
     chmod +x "Guia do Exilado-<versão>-linux-x86_64.AppImage"
     "./Guia do Exilado-<versão>-linux-x86_64.AppImage"
 
-Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição, rode com `--appimage-extract-and-run` ou baixe o `.tar.gz`, que é só extrair e rodar o `guia-do-exilado` de dentro da pasta.
+Também dá para abrir com dois cliques, depois de marcar o arquivo como executável nas propriedades. Não precisa instalar o FUSE 2. Se o AppImage não abrir, rode com `--appimage-extract-and-run` ou baixe o `.tar.gz`, que é só extrair e rodar o `guia-do-exilado` de dentro da pasta.
 
 ## Como funciona
 
@@ -28,7 +28,7 @@ Se aparecer erro de `libfuse.so.2`, instale o FUSE 2 da sua distribuição, rode
 ## Ainda não funciona
 
 - Prévia dos sons do filtro que vêm do jogo.
-- Atualização automática. O Guia avisa da versão nova e a página de Releases tem o AppImage.
+- Atualização automática. O Guia avisa da versão nova, e o botão "Baixar a versão nova" abre a página de Releases.
 
 ---
 
@@ -38,10 +38,10 @@ Guia do Exilado runs on Linux with Path of Exile 2 from Steam (Proton). Tested o
 
 - Keep the game windowed or in "Windowed Fullscreen", the two modes tested. Exclusive fullscreen was not tested.
 - Change the omnikey if your keyboard has no CapsLock, in Settings, under Hotkeys.
-- Run the AppImage. If it fails with `libfuse.so.2`, install FUSE 2, add `--appimage-extract-and-run`, or use the `.tar.gz` (extract it and run `guia-do-exilado` from the folder).
+- Mark the AppImage as executable and open it. FUSE 2 is not needed. If it does not open, add `--appimage-extract-and-run` or use the `.tar.gz` (extract it and run `guia-do-exilado` from the folder).
 - The Guide opens under X11 (XWayland), like the game, even in a Wayland session.
 - A key sent to the game goes out when you let go of the hotkey.
 - On GNOME and KDE Plasma (Wayland) the system asks to allow remote interaction the first time the Guide sends a key. Until you allow it the game copies nothing. The request can sit behind the fullscreen game (Alt+Tab to find it) and can come back after a while.
 - In fullscreen the game holds the mouse. While the mouse is over one of the Guide's windows, that window takes the keyboard and the game lets go of the mouse. Keys reach the game again once the mouse leaves it.
 - Item compare and the Upgrader run the Windows Path of Building 2 folder (portable, or installed through Wine) on the system's LuaJIT. Install your distro's `luajit` package. The Guide looks for the PoB2 folder in your home folder, and you can pick it in Settings.
-- Not working yet: the game's own filter sound preview and automatic updates.
+- Not working yet: the game's own filter sound preview and automatic updates (the Guide shows the new version and the button opens the Releases page).

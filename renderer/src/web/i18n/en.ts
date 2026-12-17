@@ -896,6 +896,7 @@ export const EN: Record<string, string> = {
 
   'update.available': 'New version {v}',
   'update.install': 'Update now',
+  'update.openPage': 'Download the new version',
   'update.notes': "What's new",
   'update.downloading': 'Downloading… {p}%',
   'update.installing': 'Installing — the app will reopen.',

@@ -29,7 +29,7 @@ const mkdir = (...parts) => fs.mkdirSync(path.join(...parts), { recursive: true 
 // home/.local/share/Steam is the real client; ~/.steam/steam and ~/.steam/root point to it, and its
 // libraryfolders.vdf lists itself plus two more libraries (one on another disk, one that is gone).
 function fakeSteam() {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gde-linux-')));
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'gde-linux-')));
   const home = path.join(tmp, 'home');
   const steam = path.join(home, '.local', 'share', 'Steam');
   const libA = path.join(tmp, 'disk-a', 'SteamLibrary');
@@ -47,12 +47,18 @@ function fakeSteam() {
 }
 
 await test('Steam roots cover native, Flatpak and Snap installs under the given home', () => {
-  const roots = linuxSteamRoots('/home/u');
-  assert.ok(roots.includes('/home/u/.local/share/Steam'));
-  assert.ok(roots.includes('/home/u/.steam/steam'));
-  assert.ok(roots.includes('/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam'));
-  assert.ok(roots.includes('/home/u/snap/steam/common/.local/share/Steam'));
-  assert.ok(roots.every((r) => r.startsWith('/home/u/')));
+  const home = path.join(path.sep, 'home', 'u');
+  const roots = linuxSteamRoots(home);
+  for (const folder of [
+    '.local/share/Steam',
+    '.steam/steam',
+    '.steam/debian-installation',
+    '.var/app/com.valvesoftware.Steam/.local/share/Steam',
+    'snap/steam/common/.local/share/Steam',
+  ]) {
+    assert.ok(roots.includes(path.join(home, folder)), folder);
+  }
+  assert.ok(roots.every((r) => r.startsWith(home + path.sep)));
 });
 
 await test('libraries: the client, every vdf path, once each even through symlinks', async () => {
@@ -135,13 +141,14 @@ await test('the libraries of the last scan are there for the synchronous filter 
   }
 });
 
-await test('update on Linux: check still works, install downloads nothing and points to the Releases page', async () => {
+await test('update on Linux: check still works, install downloads nothing and opens the Releases page', async () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   const fetchBefore = globalThis.fetch;
   const fetched = [];
+  const opened = [];
   try {
     Object.defineProperty(process, 'platform', { value: 'linux' });
-    const electron = { app: { getVersion: () => '0.8.3', isPackaged: true, getPath: () => os.tmpdir(), quit: () => undefined } };
+    const electron = { shell: { openExternal: async (url) => void opened.push(url) }, app: { getVersion: () => '0.8.3', isPackaged: true, getPath: () => os.tmpdir(), quit: () => undefined } };
     const { Updater } = requireMain('app/updater.cjs', { electron, real: ['app/lang.cjs'] });
     const assets = [{ name: 'Guia-0.9.0-instalador.exe', browser_download_url: 'https://github.com/x/a.exe', size: 1 }];
     globalThis.fetch = async (url) => {
@@ -152,8 +159,8 @@ await test('update on Linux: check still works, install downloads nothing and po
     const up = new Updater(() => undefined);
     assert.equal((await up.check()).state, 'available');
     await up.install();
-    assert.equal(up.status.state, 'error');
-    assert.match(up.status.error, /github\.com\/zahduk\/guia-do-exilado\/releases/);
+    assert.deepEqual(opened, ['https://github.com/zahduk/guia-do-exilado/releases/latest']);
+    assert.equal(up.status.state, 'available');
     assert.equal(fetched.length, 1);
   } finally {
     Object.defineProperty(process, 'platform', platform);

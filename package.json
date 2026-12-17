@@ -136,6 +136,7 @@
     "@parcel/watcher": false
   },
   "description": "Guia do Exilado — Act Tracker e Regex para Path of Exile 2 (pt-BR)",
+  "desktopName": "guia-do-exilado.desktop",
   "license": "MIT",
   "author": "Guia do Exilado",
   "main": "main/src/main.cjs",
@@ -211,11 +212,15 @@
       "category": "Game",
       "compression": "normal",
       "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true,
       "desktop": {
         "entry": {
           "StartupWMClass": "guia-do-exilado"
         }
       }
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
     },
     "compression": "maximum",
     "electronLanguages": [

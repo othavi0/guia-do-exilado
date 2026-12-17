@@ -74,6 +74,7 @@ function linuxSteamRoots(homeDir = os.homedir()) {
     path.join(homeDir, '.local', 'share', 'Steam'),
     path.join(homeDir, '.steam', 'steam'),
     path.join(homeDir, '.steam', 'root'),
+    path.join(homeDir, '.steam', 'debian-installation'),
     path.join(homeDir, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam'),
     path.join(homeDir, '.var', 'app', 'com.valvesoftware.Steam', 'data', 'Steam'),
     path.join(homeDir, 'snap', 'steam', 'common', '.local', 'share', 'Steam'),
