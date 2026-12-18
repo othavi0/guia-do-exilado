@@ -168,5 +168,13 @@ await test('update on Linux: check still works, install downloads nothing and op
   }
 });
 
+// check:i18n cannot see these two: the templates build the key at run time.
+await test('the Linux update texts exist in both languages', () => {
+  for (const file of ['pt-BR.ts', 'en.ts']) {
+    const text = fs.readFileSync(new URL('../renderer/src/web/i18n/' + file, import.meta.url), 'utf8');
+    for (const key of ['update.openPage', 'update.kind.linux']) assert.ok(text.includes(`'${key}':`), `${file}: ${key}`);
+  }
+});
+
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `linux: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);
